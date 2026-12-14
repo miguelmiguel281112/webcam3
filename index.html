@@ -4,14 +4,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ระบบกล้อง Webcam</title>
+<title>เปิดกล้องคอมพิวเตอร์</title>
+
 <style>
 body {
-  font-family: Arial;
+  font-family: Arial, sans-serif;
   background: #eef2f7;
   text-align: center;
-  padding: 20px;
+  padding: 30px 15px;
 }
+
 .container {
   max-width: 800px;
   margin: auto;
@@ -19,124 +21,121 @@ body {
   padding: 25px;
   border-radius: 15px;
 }
-video, canvas {
+
+video {
   width: 100%;
-  max-width: 700px;
+  max-width: 720px;
   background: #111;
   border-radius: 12px;
 }
+
 button {
-  padding: 13px 20px;
-  margin: 5px;
-  border: 0;
+  padding: 13px 25px;
+  margin: 10px;
+  border: none;
   border-radius: 8px;
   color: white;
-  font-size: 16px;
+  font-size: 17px;
   cursor: pointer;
 }
-.start { background: #2563eb; }
+
+.start { background: #16a34a; }
 .stop { background: #dc2626; }
-.photo { background: #16a34a; }
-.save { background: #7c3aed; }
-canvas { display: none; margin-top: 20px; }
+
+#status {
+  padding: 15px;
+  background: #f1f5f9;
+  border-radius: 8px;
+}
 </style>
 </head>
+
 <body>
 
 <div class="container">
+
 <h1>ระบบเปิดกล้อง Webcam</h1>
-<p>เปิดกล้องและถ่ายภาพผ่านโน้ตบุ๊ก</p>
+<p>แสดงภาพสดจากกล้องคอมพิวเตอร์</p>
 
 <video id="video" autoplay playsinline muted></video>
 
 <div>
-<button class="start" onclick="startCamera()">เปิดกล้อง</button>
-<button class="stop" onclick="stopCamera()">ปิดกล้อง</button>
-<button class="photo" onclick="takePhoto()">ถ่ายภาพ</button>
-<button class="save" onclick="downloadPhoto()">บันทึกภาพ</button>
+<button class="start" onclick="openCamera()">
+เปิดกล้อง
+</button>
+
+<button class="stop" onclick="closeCamera()">
+ปิดกล้อง
+</button>
 </div>
 
-<p id="status">สถานะ: พร้อมใช้งาน</p>
-<canvas id="canvas"></canvas>
+<p id="status">สถานะ: ยังไม่ได้เปิดกล้อง</p>
+
 </div>
 
 <script>
+
 const video = document.getElementById("video");
-const canvas = document.getElementById("canvas");
 const status = document.getElementById("status");
 
-let stream = null;
-let hasPhoto = false;
+let cameraStream = null;
 
-async function startCamera() {
+async function openCamera() {
+
   try {
-    if (stream) stopCamera();
 
-    if (!navigator.mediaDevices?.getUserMedia) {
+    if (cameraStream) {
+      closeCamera();
+    }
+
+    if (!navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia) {
       throw new Error("เบราว์เซอร์ไม่รองรับกล้อง");
     }
 
     status.textContent = "กำลังเปิดกล้อง...";
 
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        width: { ideal: 1280 },
-        height: { ideal: 720 }
-      },
-      audio: false
-    });
+    cameraStream =
+      await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false
+      });
 
-    video.srcObject = stream;
+    video.srcObject = cameraStream;
+
     await video.play();
+
     status.textContent = "เปิดกล้องสำเร็จ";
 
   } catch (error) {
-    stream = null;
-    video.srcObject = null;
+
+    cameraStream = null;
 
     status.textContent =
-      error.name === "NotAllowedError"
-        ? "ไม่ได้รับอนุญาตให้ใช้กล้อง กรุณาเลือก Allow"
-        : "เปิดกล้องไม่สำเร็จ: " + error.message;
+      "เปิดกล้องไม่สำเร็จ: " + error.message;
+
   }
 }
 
-function stopCamera() {
-  if (stream) {
-    stream.getTracks().forEach(track => track.stop());
-    stream = null;
+function closeCamera() {
+
+  if (cameraStream) {
+
+    cameraStream.getTracks().forEach(track => {
+      track.stop();
+    });
+
+    cameraStream = null;
   }
+
   video.srcObject = null;
+
   status.textContent = "ปิดกล้องแล้ว";
 }
 
-function takePhoto() {
-  if (!stream || !video.videoWidth) {
-    alert("กรุณาเปิดกล้องก่อน");
-    return;
-  }
+window.addEventListener("pagehide", closeCamera);
 
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  canvas.getContext("2d").drawImage(video, 0, 0);
-  canvas.style.display = "block";
-  hasPhoto = true;
-  status.textContent = "ถ่ายภาพสำเร็จ";
-}
-
-function downloadPhoto() {
-  if (!hasPhoto) {
-    alert("กรุณาถ่ายภาพก่อน");
-    return;
-  }
-
-  const link = document.createElement("a");
-  link.download = "Webcam_" + Date.now() + ".png";
-  link.href = canvas.toDataURL("image/png");
-  link.click();
-}
-
-window.addEventListener("pagehide", stopCamera);
 </script>
+
 </body>
 </html>
