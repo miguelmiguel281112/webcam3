@@ -1,142 +1,80 @@
-
 <!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ระบบกล้อง Webcam</title>
+<title>ระบบกล้อง HOMTHIN Webcam</title>
 <style>
-body {
-  font-family: Arial;
-  background: #eef2f7;
-  text-align: center;
-  padding: 20px;
-}
-.container {
-  max-width: 800px;
-  margin: auto;
-  background: white;
-  padding: 25px;
-  border-radius: 15px;
-}
-video, canvas {
-  width: 100%;
-  max-width: 700px;
-  background: #111;
-  border-radius: 12px;
-}
-button {
-  padding: 13px 20px;
-  margin: 5px;
-  border: 0;
-  border-radius: 8px;
-  color: white;
-  font-size: 16px;
-  cursor: pointer;
-}
-.start { background: #2563eb; }
-.stop { background: #dc2626; }
-.photo { background: #16a34a; }
-.save { background: #7c3aed; }
-canvas { display: none; margin-top: 20px; }
+body{font-family:Arial,"Noto Sans Thai",sans-serif;background:#eef2f7;text-align:center;padding:16px;margin:0;color:#263244}
+.container{max-width:800px;margin:12px auto;background:white;padding:22px;border-radius:15px;box-sizing:border-box}
+video,canvas{width:100%;max-width:700px;background:#111;border-radius:12px;display:block;margin:0 auto}
+button{padding:13px 18px;margin:5px;border:0;border-radius:8px;color:white;font-size:16px;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}.start{background:#2563eb}.stop{background:#dc2626}.photo{background:#16a34a}.save{background:#7c3aed}.send{background:#594477}
+canvas{display:none;margin-top:20px}#status{min-height:26px;line-height:1.5}
 </style>
 </head>
 <body>
-
 <div class="container">
 <h1>ระบบเปิดกล้อง Webcam</h1>
-<p>เปิดกล้องและถ่ายภาพผ่านโน้ตบุ๊ก</p>
-
+<p>เปิดกล้องและถ่ายภาพเพื่อส่งกลับไปยัง HOMTHIN</p>
 <video id="video" autoplay playsinline muted></video>
-
 <div>
 <button class="start" onclick="startCamera()">เปิดกล้อง</button>
 <button class="stop" onclick="stopCamera()">ปิดกล้อง</button>
 <button class="photo" onclick="takePhoto()">ถ่ายภาพ</button>
+<button class="send" onclick="sendPhotoToHOMTHIN()" id="sendButton" disabled>ส่งภาพกลับ HOMTHIN</button>
 <button class="save" onclick="downloadPhoto()">บันทึกภาพ</button>
 </div>
-
-<p id="status">สถานะ: พร้อมใช้งาน</p>
+<p id="status" role="status" aria-live="polite">สถานะ: พร้อมใช้งาน</p>
 <canvas id="canvas"></canvas>
 </div>
-
 <script>
-const video = document.getElementById("video");
-const canvas = document.getElementById("canvas");
-const status = document.getElementById("status");
-
-let stream = null;
-let hasPhoto = false;
-
-async function startCamera() {
-  try {
-    if (stream) stopCamera();
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("เบราว์เซอร์ไม่รองรับกล้อง");
-    }
-
-    status.textContent = "กำลังเปิดกล้อง...";
-
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        width: { ideal: 1280 },
-        height: { ideal: 720 }
-      },
-      audio: false
-    });
-
-    video.srcObject = stream;
-    await video.play();
-    status.textContent = "เปิดกล้องสำเร็จ";
-
-  } catch (error) {
-    stream = null;
-    video.srcObject = null;
-
-    status.textContent =
-      error.name === "NotAllowedError"
-        ? "ไม่ได้รับอนุญาตให้ใช้กล้อง กรุณาเลือก Allow"
-        : "เปิดกล้องไม่สำเร็จ: " + error.message;
+const video=document.getElementById('video');
+const canvas=document.getElementById('canvas');
+const statusEl=document.getElementById('status');
+const sendButton=document.getElementById('sendButton');
+let stream=null,hasPhoto=false,lastPhotoData='';
+const params=new URLSearchParams(location.search);
+let parentOrigin=params.get('parentOrigin')||'';
+if(!parentOrigin&&document.referrer){try{parentOrigin=new URL(document.referrer).origin}catch(e){}}
+function postToHOMTHIN(payload){
+  try{
+    if(window.parent!==window){window.parent.postMessage(payload,parentOrigin||'*');return true;}
+    if(window.opener&&!window.opener.closed){window.opener.postMessage(payload,parentOrigin||'*');return true;}
+  }catch(e){console.warn(e)}
+  return false;
+}
+function sendStatus(message){postToHOMTHIN({type:'HOMTHIN_CAMERA_STATUS',message});}
+async function startCamera(){
+  try{
+    if(stream)stopCamera();
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('เบราว์เซอร์นี้ไม่รองรับการเปิดกล้อง กรุณาใช้ Safari หรือ Chrome รุ่นล่าสุด');
+    statusEl.textContent='กำลังเปิดกล้อง...';
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+    video.srcObject=stream;await video.play();
+    statusEl.textContent='เปิดกล้องสำเร็จ จัดใบหน้าให้อยู่กลางภาพแล้วกดถ่ายภาพ';sendStatus('เปิดกล้องสำเร็จ พร้อมถ่ายภาพ');
+  }catch(error){
+    stream=null;video.srcObject=null;
+    const msg=error.name==='NotAllowedError'?'เบราว์เซอร์ยังไม่ได้อนุญาตให้ใช้กล้อง กรุณาอนุญาตกล้องสำหรับเว็บไซต์นี้':error.name==='NotFoundError'?'ไม่พบกล้องบนอุปกรณ์นี้':error.name==='NotReadableError'?'กล้องกำลังถูกใช้งานโดยแอปอื่น กรุณาปิดแอปนั้นก่อน':('เปิดกล้องไม่สำเร็จ: '+(error.message||error));
+    statusEl.textContent=msg;sendStatus(msg);
   }
 }
-
-function stopCamera() {
-  if (stream) {
-    stream.getTracks().forEach(track => track.stop());
-    stream = null;
-  }
-  video.srcObject = null;
-  status.textContent = "ปิดกล้องแล้ว";
+function stopCamera(){if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}video.srcObject=null;statusEl.textContent='ปิดกล้องแล้ว';}
+function takePhoto(){
+  if(!stream||!video.videoWidth){statusEl.textContent='กรุณาเปิดกล้องก่อน';return;}
+  canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+  canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+  canvas.style.display='block';hasPhoto=true;lastPhotoData=canvas.toDataURL('image/jpeg',0.82);sendButton.disabled=false;
+  statusEl.textContent='ถ่ายภาพสำเร็จ กำลังส่งภาพกลับ HOMTHIN...';sendPhotoToHOMTHIN();
 }
-
-function takePhoto() {
-  if (!stream || !video.videoWidth) {
-    alert("กรุณาเปิดกล้องก่อน");
-    return;
-  }
-
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  canvas.getContext("2d").drawImage(video, 0, 0);
-  canvas.style.display = "block";
-  hasPhoto = true;
-  status.textContent = "ถ่ายภาพสำเร็จ";
+function sendPhotoToHOMTHIN(){
+  if(!hasPhoto||!lastPhotoData){statusEl.textContent='กรุณาถ่ายภาพก่อน';return;}
+  const sent=postToHOMTHIN({type:'HOMTHIN_CAMERA_PHOTO',dataUrl:lastPhotoData});
+  statusEl.textContent=sent?'ส่งภาพกลับ HOMTHIN แล้ว':'ไม่พบหน้าต่าง HOMTHIN ที่เชื่อมต่อ หากเปิดหน้านี้แยก ให้กลับไปเปิดจากปุ่มใน HOMTHIN';
 }
-
-function downloadPhoto() {
-  if (!hasPhoto) {
-    alert("กรุณาถ่ายภาพก่อน");
-    return;
-  }
-
-  const link = document.createElement("a");
-  link.download = "Webcam_" + Date.now() + ".png";
-  link.href = canvas.toDataURL("image/png");
-  link.click();
-}
-
-window.addEventListener("pagehide", stopCamera);
+function downloadPhoto(){if(!hasPhoto){statusEl.textContent='กรุณาถ่ายภาพก่อน';return;}const link=document.createElement('a');link.download='HOMTHIN_Face_'+Date.now()+'.jpg';link.href=lastPhotoData;link.click();}
+window.addEventListener('message',event=>{if(event.data?.type==='HOMTHIN_STOP_CAMERA')stopCamera();});
+window.addEventListener('pagehide',stopCamera);
 </script>
 </body>
 </html>
